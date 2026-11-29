@@ -40,6 +40,9 @@ export const PROCESS_LOOKUP_URL = "https://portaldeservicos.pdpj.jus.br/consulta
 // Anchor of the "Audiências Virtuais" card (Zoom tutorial video); arriving there opens the card.
 export const VIRTUAL_HEARINGS_ANCHOR = "audiencias-virtuais"
 
+// Home section that shows the Zoom tutorial video open, without a click (target of "Tenho audiência").
+export const ZOOM_TUTORIAL_ANCHOR = "tutorial-zoom"
+
 // Subjects offered by the contact form. lib/validators.ts accepts only these values (R2.7).
 export const CONTACT_SUBJECTS = [
   { value: "informacao", label: "Informação" },

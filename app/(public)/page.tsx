@@ -1,8 +1,10 @@
 import { Suspense } from "react"
 import Link from "next/link"
 import { Hero } from "@/components/landing/hero"
+import { HomeShortcuts } from "@/components/landing/home-shortcuts"
 import { Judge } from "@/components/landing/judge"
 import { Services } from "@/components/landing/services"
+import { ZoomTutorialHighlight } from "@/components/landing/zoom-tutorial-highlight"
 import { BlogPreview } from "@/components/landing/blog-preview"
 import { NewsPreview } from "@/components/landing/news-preview"
 import { Faq } from "@/components/landing/faq"
@@ -23,8 +25,10 @@ export default function Home() {
     <>
       <JsonLd data={governmentOrganizationJsonLd()} />
       <JsonLd data={faqPageJsonLd(FAQS)} />
-      <Hero notice={suspension} />
+      <Hero />
+      <HomeShortcuts notice={suspension} />
       <Judge />
+      <ZoomTutorialHighlight />
       <Services />
       <section className="bg-muted px-4 py-10 text-center" aria-labelledby="pauta-heading">
         <h2 id="pauta-heading" className="text-2xl font-bold">
