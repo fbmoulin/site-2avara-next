@@ -2,10 +2,11 @@ import AxeBuilder from "@axe-core/playwright"
 import { expect, test, type Page } from "@playwright/test"
 import { hearingSuspensionNotice } from "../lib/hearing-schedule"
 
-// SPEC-PORTAL-001 R3.7: first screen with four task shortcuts; R3.8: one event per shortcut.
+// SPEC-PORTAL-001 R3.7: four task shortcuts in the section right after the hero (moved there on
+// 29/11/2026, before the judge section); R3.8: one event per shortcut.
 
 const SHORTCUTS = [
-  ["tenho_audiencia", "Tenho audiência", "Como entrar pelo Zoom", "/#audiencias-virtuais"],
+  ["tenho_audiencia", "Tenho audiência", "Como entrar pelo Zoom", "/#tutorial-zoom"],
   [
     "consultar_processo",
     "Consultar processo",
@@ -42,12 +43,14 @@ async function headerBottom(page: Page) {
   return box!.y + box!.height
 }
 
-test("server HTML has the title, the four shortcuts and the notice, with nothing hidden", async ({
+test("server HTML has the shortcuts section after the hero and before the judge, with nothing hidden", async ({
   request,
 }) => {
   const html = await (await request.get("/")).text()
-  const start = html.indexOf('id="inicio"')
-  expect(start).toBeGreaterThan(-1)
+  const start = html.indexOf('id="atalhos"')
+  expect(html.indexOf('id="inicio"')).toBeGreaterThan(-1)
+  expect(start).toBeGreaterThan(html.indexOf('id="inicio"'))
+  expect(start).toBeLessThan(html.indexOf('id="magistrado"'))
   const hero = html.slice(start, html.indexOf("</section>", start))
   const text = hero.replace(/<[^>]+>/g, "")
   expect(text).toContain("Como podemos ajudar?")
@@ -69,17 +72,23 @@ test("server HTML has the title, the four shortcuts and the notice, with nothing
 test.describe("phone, 390×844", () => {
   test.use({ viewport: { width: 390, height: 844 } })
 
-  test("the four shortcuts are visible without scrolling, in a 2×2 grid", async ({ page }) => {
+  test("the four shortcuts come right after the hero, in a 2×2 grid", async ({ page }) => {
     await page.goto("/")
-    expect(await page.evaluate(() => window.scrollY)).toBe(0)
+    // Order of the home sections: hero, shortcuts, judge, Zoom tutorial, services.
+    const tops = await page.evaluate(() =>
+      ["inicio", "atalhos", "magistrado", "tutorial-zoom", "servicos"].map(
+        (id) => document.getElementById(id)!.getBoundingClientRect().top,
+      ),
+    )
+    for (let i = 1; i < tops.length; i++) expect(tops[i]).toBeGreaterThan(tops[i - 1])
+    const section = page.locator("#atalhos")
+    await section.scrollIntoViewIfNeeded()
     const boxes = []
     for (const [, title] of SHORTCUTS) {
       const link = shortcutLink(page, title)
       await expect(link).toBeVisible()
       await expect(link).toHaveCSS("opacity", "1")
-      await expect(link).toBeInViewport({ ratio: 1 })
       const box = (await link.boundingBox())!
-      expect(box.y + box.height).toBeLessThanOrEqual(844)
       expect(box.height).toBeGreaterThanOrEqual(44)
       expect(box.width).toBeGreaterThanOrEqual(44)
       boxes.push(box)
@@ -88,31 +97,29 @@ test.describe("phone, 390×844", () => {
     expect(Math.round(boxes[0].y)).toBe(Math.round(boxes[1].y))
     expect(Math.round(boxes[2].y)).toBe(Math.round(boxes[3].y))
     expect(boxes[2].y).toBeGreaterThan(boxes[0].y)
-    // Line above the title on the phone, and the notice below the shortcuts, also on screen.
-    const hero = page.locator("#inicio")
-    const eyebrow = hero.locator("p").first()
-    await expect(eyebrow).toBeVisible()
-    // innerText follows CSS: the uppercase transform and the part hidden on the phone.
-    await expect(eyebrow).toHaveText("COMARCA DE CARIACICA — ES", { useInnerText: true })
+    // The notice is below the shortcuts while the suspension lasts.
     const suspension = hearingSuspensionNotice()
     if (suspension) {
-      const notice = hero.getByText(suspension)
-      await expect(notice).toBeInViewport({ ratio: 1 })
+      const notice = section.getByText(suspension)
+      await expect(notice).toBeVisible()
       expect((await notice.boundingBox())!.y).toBeGreaterThan(boxes[3].y + boxes[3].height)
     }
     // Decorative icons are hidden from assistive technology.
-    await expect(hero.locator("svg:not([aria-hidden='true'])")).toHaveCount(0)
-    await expect(page.locator("#inicio h1")).toHaveText("Como podemos ajudar?")
-    // The first screen ends with the hero: the Fórum photo below is not in it (LCP, R3.3).
-    expect((await page.locator("#magistrado").boundingBox())!.y).toBeGreaterThanOrEqual(844 - 1)
+    await expect(section.locator("svg:not([aria-hidden='true'])")).toHaveCount(0)
+    await expect(page.getByRole("heading", { level: 2, name: "Como podemos ajudar?" })).toBeVisible()
+    await expect(page.locator("#inicio h1")).toHaveText(
+      "Excelência e Celeridade na Prestação Jurisdicional",
+    )
   })
 
-  test("the first screen and the header have no axe violations (WCAG 2.1 A/AA)", async ({
+  test("hero, shortcuts, Zoom section and header have no axe violations (WCAG 2.1 A/AA)", async ({
     page,
   }) => {
     await page.goto("/")
     const results = await new AxeBuilder({ page })
       .include("#inicio")
+      .include("#atalhos")
+      .include("#tutorial-zoom")
       .include("header")
       .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
       .analyze()
@@ -156,6 +163,7 @@ for (const width of [1024, 1280]) {
   }) => {
     await page.setViewportSize({ width, height: 800 })
     await page.goto("/")
+    await page.locator("#atalhos").scrollIntoViewIfNeeded()
     const tops = []
     for (const [, title] of SHORTCUTS) {
       const link = shortcutLink(page, title)
@@ -163,10 +171,7 @@ for (const width of [1024, 1280]) {
       tops.push(Math.round((await link.boundingBox())!.y))
     }
     expect(new Set(tops).size).toBe(1)
-    expect((await page.locator("#magistrado").boundingBox())!.y).toBeGreaterThanOrEqual(800 - 1)
-    await expect(
-      page.locator("#inicio").getByText("2ª Vara Cível — Comarca de Cariacica — ES"),
-    ).toBeVisible()
+    await page.evaluate(() => window.scrollTo(0, 0))
     const name = page.locator("header").getByText("2ª Vara Cível de Cariacica", { exact: true })
     await expect(name).toHaveCSS("font-size", width >= 1280 ? "24px" : "20px")
     const menu = page.getByRole("navigation", { name: "Menu principal" })
@@ -187,32 +192,23 @@ for (const width of [1024, 1280]) {
 test.describe("navigation and events", () => {
   test.use({ viewport: { width: 390, height: 844 } })
 
-  test('"Tenho audiência" opens the virtual hearings card with the Zoom video', async ({
-    page,
-  }) => {
+  test('"Tenho audiência" goes to the Zoom tutorial, already open', async ({ page }) => {
     const events = await recordEvents(page)
     await page.goto("/")
     await shortcutLink(page, "Tenho audiência").click()
-    await expect(page).toHaveURL(/\/#audiencias-virtuais$/)
-    const card = page.locator("#audiencias-virtuais")
-    const toggle = card.getByRole("button", { name: /^Audiências Virtuais/ })
-    await expect(toggle).toHaveAttribute("aria-expanded", "true")
-    await expect(card.locator("video")).toBeVisible()
+    await expect(page).toHaveURL(/\/#tutorial-zoom$/)
+    const section = page.locator("#tutorial-zoom")
     await expect
-      .poll(async () => (await card.boundingBox())!.y)
+      .poll(async () => (await section.boundingBox())!.y)
       .toBeGreaterThanOrEqual((await headerBottom(page)) - 2)
-    await expect(toggle).toBeInViewport()
+    // The video is there without any click: no disclosure button in the section.
+    const video = section.locator("video")
+    await expect(video).toBeVisible()
+    await expect(video).toBeInViewport()
+    await expect(section.getByRole("button")).toHaveCount(0)
     expect(await events()).toEqual([
       { name: "home_shortcut", data: { shortcut: "tenho_audiencia" }, options: undefined },
     ])
-
-    // Closed by hand, the same shortcut opens it again (the hash does not change).
-    await toggle.click()
-    await expect(toggle).toHaveAttribute("aria-expanded", "false")
-    await page.evaluate(() => window.scrollTo(0, 0))
-    await shortcutLink(page, "Tenho audiência").click()
-    await expect(toggle).toHaveAttribute("aria-expanded", "true")
-    expect(await events()).toHaveLength(2)
   })
 
   test("arriving at /#audiencias-virtuais opens the card", async ({ page }) => {

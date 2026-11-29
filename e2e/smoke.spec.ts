@@ -92,7 +92,7 @@ test.describe("Accessibility — visible content and reduced motion (R2.3)", () 
     const start = html.indexOf('id="inicio"')
     expect(start).toBeGreaterThan(-1)
     const hero = html.slice(start, html.indexOf("</section>", start))
-    expect(hero).toContain("Como podemos ajudar?")
+    expect(hero).toContain("Excelência e Celeridade na Prestação Jurisdicional")
     expect(hero).not.toMatch(/opacity:\s*0/)
   })
 
@@ -101,12 +101,30 @@ test.describe("Accessibility — visible content and reduced motion (R2.3)", () 
     const hero = page.locator("#inicio")
     for (const element of [
       hero.locator("h1"),
-      hero.getByText("Escolha o que você precisa resolver hoje."),
-      hero.getByRole("link", { name: /^Tenho audiência/ }),
+      hero.getByText("Comprometidos com a humanização"),
+      hero.getByRole("link", { name: "Nossos Serviços" }),
     ]) {
       await expect(element).toBeVisible()
       await expect(element).toHaveCSS("opacity", "1")
     }
+  })
+
+  test("in dark mode the amber hero button keeps dark text", async ({ page }) => {
+    await page.goto("/")
+    // Tailwind's slate-900, as the browser computes it (Tailwind 4 colors are in lab()).
+    const slate900 = await page.evaluate(() => {
+      document.documentElement.classList.add("dark")
+      const probe = document.createElement("span")
+      probe.className = "text-slate-900"
+      document.body.append(probe)
+      const color = getComputedStyle(probe).color
+      probe.remove()
+      return color
+    })
+    await expect(page.locator("#inicio").getByRole("link", { name: "Nossos Serviços" })).toHaveCSS(
+      "color",
+      slate900,
+    )
   })
 
   test("with reduced motion, sections below the fold show without animating", async ({

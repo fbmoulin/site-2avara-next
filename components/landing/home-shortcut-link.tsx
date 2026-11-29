@@ -4,10 +4,10 @@ import Link from "next/link"
 import { trackHomeShortcut, type HomeShortcut } from "@/lib/analytics"
 
 const CARD_CLASS =
-  "flex h-full min-h-[150px] flex-col gap-2.5 rounded-[14px] border border-slate-700 bg-slate-800 p-4 text-left text-slate-50 transition-colors hover:border-amber-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400 motion-reduce:transition-none lg:min-h-[190px]"
+  "flex h-full min-h-[150px] flex-col gap-2.5 rounded-[14px] border border-border bg-background p-4 text-left text-foreground shadow-sm transition-colors hover:border-amber-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700 motion-reduce:transition-none lg:min-h-[190px]"
 
 /**
- * One of the four first-screen shortcuts (SPEC-PORTAL-001 R3.7). The only client part of the hero:
+ * One of the four home shortcuts (SPEC-PORTAL-001 R3.7). The only client part of the shortcuts section:
  * it sends the shortcut event (R3.8) and leaves navigation to the link itself. The content (icon,
  * title, description) is rendered on the server and passed as children.
  */

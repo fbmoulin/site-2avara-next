@@ -29,6 +29,28 @@ test("playing the Zoom tutorial video sends one event", async ({ page }) => {
   await expect.poll(events).toEqual([{ name: "zoom_tutorial_play", options: undefined }])
 })
 
+test("playing the open Zoom video of the home section sends one event", async ({ page }) => {
+  const events = await recordEvents(page)
+  await page.goto("/")
+  const video = page.locator("#tutorial-zoom video")
+  await expect(video).toBeVisible()
+  // The video is in the server HTML, so it can be played before hydration attaches onPlay: play
+  // (and pause) until the event shows up; later plays must not add a second one.
+  const play = () =>
+    video.evaluate(async (element: HTMLVideoElement) => {
+      element.muted = true
+      await element.play().catch(() => undefined)
+      element.pause()
+    })
+  await expect(async () => {
+    await play()
+    expect(await events()).toHaveLength(1)
+  }).toPass()
+  await play()
+  await play()
+  expect(await events()).toEqual([{ name: "zoom_tutorial_play", options: undefined }])
+})
+
 test("a confirmed contact sends one event with the subject only", async ({ page }) => {
   const events = await recordEvents(page)
   await page.route("**/api/contact", (route) =>
