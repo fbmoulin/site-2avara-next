@@ -109,6 +109,24 @@ test.describe("Accessibility — visible content and reduced motion (R2.3)", () 
     }
   })
 
+  test("in dark mode the amber hero button keeps dark text", async ({ page }) => {
+    await page.goto("/")
+    // Tailwind's slate-900, as the browser computes it (Tailwind 4 colors are in lab()).
+    const slate900 = await page.evaluate(() => {
+      document.documentElement.classList.add("dark")
+      const probe = document.createElement("span")
+      probe.className = "text-slate-900"
+      document.body.append(probe)
+      const color = getComputedStyle(probe).color
+      probe.remove()
+      return color
+    })
+    await expect(page.locator("#inicio").getByRole("link", { name: "Nossos Serviços" })).toHaveCSS(
+      "color",
+      slate900,
+    )
+  })
+
   test("with reduced motion, sections below the fold show without animating", async ({
     browser,
   }) => {
