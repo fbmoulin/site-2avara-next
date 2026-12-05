@@ -100,6 +100,7 @@ Tarefas marcadas **[manual]** são feitas pelo responsável no painel (Supabase,
 - [x] **T030 Web Analytics** (R3.8) — feito em 27/11/2026, sem a pergunta de satisfação (decisão do responsável)
   Eventos do vídeo do Zoom e do contato confirmado; os atalhos de T029 usam `trackHomeShortcut`. Pendente [manual]: ativar Web Analytics no projeto da Vercel.
 - [ ] **T031 Verificação da onda 3 e linha de base** — registrar métricas da semana 1 no README
+  Linha de base registrada no README em 04/12/2026 (visitas, páginas, origem e dispositivo). Continua aberta: eventos personalizados não são coletados no plano Hobby (decisão do responsável: mudar de plano ou ficar só com visitas), e falta rodar PageSpeed e Rich Results Test em produção.
 
 ## Dependências
 
