@@ -72,7 +72,7 @@
     "node": "24.x"
   },
   "overrides": {
-    "ws": "8.21.0",
+    "ws": "8.23.1",
     "baseline-browser-mapping": "2.11.29",
     "source-map-js": "1.2.2",
     "proxy-addr": "2.0.8"
