@@ -1,0 +1,36 @@
+# SPEC-HIG-001 (R2.3, HIG-D6 opção a): atualização de versões trimestral, poucos PRs.
+# Atenção: o ecossistema "bun" do Dependabot só faz atualização de VERSÃO; não abre
+# PR de SEGURANÇA. A proteção contra aviso de segurança continua sendo o passo
+# "bun run audit:production" do CI (.github/workflows/ci.yml).
+version: 2
+updates:
+  - package-ecosystem: "bun"
+    directory: "/"
+    schedule:
+      interval: "quarterly"
+      time: "09:00"
+      timezone: "America/Sao_Paulo"
+    open-pull-requests-limit: 2
+    allow:
+      - dependency-type: "production"
+    commit-message:
+      prefix: "deps"
+    groups:
+      bun-minor-patch:
+        update-types:
+          - "minor"
+          - "patch"
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "quarterly"
+      time: "09:00"
+      timezone: "America/Sao_Paulo"
+    open-pull-requests-limit: 1
+    commit-message:
+      prefix: "ci"
+    groups:
+      github-actions:
+        patterns:
+          - "*"
