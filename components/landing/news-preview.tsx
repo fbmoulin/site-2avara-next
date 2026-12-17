@@ -9,7 +9,7 @@ export async function NewsPreview() {
   let articles: NewsListItem[] = []
 
   try {
-    // Same rule as /noticias (R3.5): active items from the last 90 days.
+    // Same rule as /noticias (R3.5): active items from the last 7 days.
     articles = await latestNews(6)
   } catch {
     // DB unavailable - will use fallback

@@ -14,9 +14,9 @@ export type NewsListItem = Pick<
 >
 
 /**
- * Active news no older than 90 days. The cut uses the database clock, like the retention routine;
- * an item without a publication date counts from when it was collected. Older items stay in the
- * table (the panel still lists them) but leave the public listing.
+ * Active news no older than NEWS_MAX_AGE_DAYS (7). The cut uses the database clock, like the
+ * retention routine, which deletes the older rows every day; an item without a publication date
+ * counts from when it was collected.
  */
 export function recentNewsCondition() {
   return and(
@@ -26,7 +26,7 @@ export function recentNewsCondition() {
   )
 }
 
-// Newest first by the same date the 90-day cut uses (undated items by collection time).
+// Newest first by the same date the 7-day cut uses (undated items by collection time).
 const newestFirst = sql`coalesce(${news.publishedAt}, ${news.fetchedAt}) desc`
 
 const listColumns = {

@@ -1,11 +1,13 @@
 import { db } from "./db"
 import { news } from "./db/schema"
 import { eq } from "drizzle-orm"
+import { NEWS_MAX_AGE_DAYS } from "./news-pagination"
 
 export const NEWS_FEED_URL = "https://www.tjes.jus.br/category/s1-front-page/ultimasnoticias/feed/"
 export const NEWS_USER_AGENT = "Portal2aVaraCivelCariacica/1.0 (+https://2avaraciveldecariacica.org)"
 const NEWS_ACCEPT = "application/rss+xml, application/xml;q=0.9, */*;q=0.8"
 const MAX_ITEMS = 10
+const DAY_MS = 24 * 60 * 60 * 1000
 
 export interface NewsItem {
   externalId: string
@@ -21,6 +23,8 @@ export interface ScrapeResult {
   inserted: number
   updated: number
   skipped: number
+  /** Valid feed items published more than NEWS_MAX_AGE_DAYS ago: not stored. */
+  expired: number
   errors: string[]
   failure?: "feed" | "database"
 }
@@ -71,6 +75,16 @@ function parseDate(value: string | undefined): Date | null {
   if (!value) return null
   const date = new Date(value.trim())
   return Number.isNaN(date.getTime()) ? null : date
+}
+
+/**
+ * Feed items published more than NEWS_MAX_AGE_DAYS ago are not stored, so the daily retention
+ * routine does not delete what the next collection would bring back. Undated items are kept: their
+ * age counts from the collection, as in the public listing.
+ */
+export function isExpiredNews(item: Pick<NewsItem, "publishedAt">, now = new Date()): boolean {
+  if (item.publishedAt === null) return false
+  return item.publishedAt.getTime() < now.getTime() - NEWS_MAX_AGE_DAYS * DAY_MS
 }
 
 /** Parses RSS items. Items whose link is outside tjes.jus.br are counted as skipped. */
@@ -129,7 +143,14 @@ async function fetchFeed(): Promise<{ xml: string } | { error: string }> {
 }
 
 export async function scrapeNews(): Promise<ScrapeResult> {
-  const result: ScrapeResult = { fetched: 0, inserted: 0, updated: 0, skipped: 0, errors: [] }
+  const result: ScrapeResult = {
+    fetched: 0,
+    inserted: 0,
+    updated: 0,
+    skipped: 0,
+    expired: 0,
+    errors: [],
+  }
 
   const feed = await fetchFeed()
   if ("error" in feed) {
@@ -147,6 +168,9 @@ export async function scrapeNews(): Promise<ScrapeResult> {
     return result
   }
 
+  const current = items.filter((item) => !isExpiredNews(item))
+  result.expired = items.length - current.length
+
   try {
     // Batch-fetch existing news to avoid N+1 queries (max: 1 connection pool)
     const existingRows = await db
@@ -154,7 +178,7 @@ export async function scrapeNews(): Promise<ScrapeResult> {
       .from(news)
     const existingMap = new Map(existingRows.map((r) => [r.externalId, r.title]))
 
-    for (const item of items) {
+    for (const item of current) {
       const existingTitle = existingMap.get(item.externalId)
 
       if (existingTitle === undefined) {

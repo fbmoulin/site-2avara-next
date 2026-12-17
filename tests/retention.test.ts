@@ -32,7 +32,9 @@ mock.module("../lib/db", () => ({
   },
 }))
 
-const { purgeExpiredRecords, RETENTION_MONTHS } = await import("../lib/retention")
+const { NEWS_RETENTION_DAYS, purgeExpiredRecords, RETENTION_MONTHS } = await import(
+  "../lib/retention"
+)
 const { GET } = await import("../app/api/retention/route")
 const { NextRequest } = await import("next/server")
 
@@ -73,11 +75,20 @@ describe("purgeExpiredRecords", () => {
     expect(RETENTION_MONTHS).toBe(12)
   })
 
-  test("deletes from the three personal-data tables in one transaction and counts per table", async () => {
-    rowsByTable = { contact_messages: ids(3), appointments: ids(1), demands: [] }
-    expect(await purgeExpiredRecords()).toEqual({ contactMessages: 3, appointments: 1, demands: 0 })
+  test("news are kept for 7 days", () => {
+    expect(NEWS_RETENTION_DAYS).toBe(7)
+  })
+
+  test("deletes from the personal-data tables and news in one transaction, counting per table", async () => {
+    rowsByTable = { contact_messages: ids(3), appointments: ids(1), demands: [], news: ids(5) }
+    expect(await purgeExpiredRecords()).toEqual({
+      contactMessages: 3,
+      appointments: 1,
+      demands: 0,
+      news: 5,
+    })
     expect(transactions).toBe(1)
-    expect(deletedTables).toEqual(["contact_messages", "appointments", "demands"])
+    expect(deletedTables).toEqual(["contact_messages", "appointments", "demands", "news"])
   })
 
   test("each condition compares created_at with now() minus 12 months", async () => {
@@ -88,6 +99,15 @@ describe("purgeExpiredRecords", () => {
       expect(query.sql).toBe(`"${table}"."created_at" < now() - interval '12 months'`)
       expect(query.params).toEqual([])
     }
+  })
+
+  test("news condition uses the listing's age (publication, else collection) and 7 days", async () => {
+    await purgeExpiredRecords()
+    const query = new PgDialect().sqlToQuery(conditions.news)
+    expect(query.sql).toBe(
+      `coalesce("news"."published_at", "news"."fetched_at") < now() - interval '7 days'`,
+    )
+    expect(query.params).toEqual([])
   })
 })
 
@@ -124,20 +144,25 @@ describe("GET /api/retention", () => {
   })
 
   test("valid secret purges, answers 200 with counts and logs a data_retention JSON", async () => {
-    rowsByTable = { contact_messages: ids(2), appointments: ids(4), demands: ids(1) }
+    rowsByTable = { contact_messages: ids(2), appointments: ids(4), demands: ids(1), news: ids(3) }
     const response = await GET(cronRequest(`Bearer ${SECRET}`))
     expect(response.status).toBe(200)
-    expect(await response.json()).toEqual({
-      retentionMonths: 12,
-      deleted: { contactMessages: 2, appointments: 4, demands: 1 },
-    })
+    const deleted = { contactMessages: 2, appointments: 4, demands: 1, news: 3 }
+    expect(await response.json()).toEqual({ retentionMonths: 12, newsRetentionDays: 7, deleted })
     expect(logs).toHaveLength(1)
     const entry = JSON.parse(logs[0])
-    expect(Object.keys(entry).sort()).toEqual(["deleted", "durationMs", "event", "retentionMonths"])
+    expect(Object.keys(entry).sort()).toEqual([
+      "deleted",
+      "durationMs",
+      "event",
+      "newsRetentionDays",
+      "retentionMonths",
+    ])
     expect(entry).toMatchObject({
       event: "data_retention",
       retentionMonths: 12,
-      deleted: { contactMessages: 2, appointments: 4, demands: 1 },
+      newsRetentionDays: 7,
+      deleted,
     })
     expect(logs[0]).not.toContain("id-")
   })
@@ -170,7 +195,7 @@ describe("GET /api/retention", () => {
   })
 })
 
-test("real disposable database deletes only rows older than 12 months", async () => {
+test("real disposable database deletes only expired personal data and news", async () => {
   const child = Bun.spawn([process.execPath, "tests/fixtures/retention-pglite.ts"], {
     stdout: "pipe",
     stderr: "pipe",
@@ -182,4 +207,5 @@ test("real disposable database deletes only rows older than 12 months", async ()
   ])
   expect({ stdout, stderr, code }).toMatchObject({ code: 0 })
   expect(stdout).toContain("verified: only rows older than 12 months were deleted")
+  expect(stdout).toContain("verified: only news older than 7 days were deleted")
 }, 30000)
