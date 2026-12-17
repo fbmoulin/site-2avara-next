@@ -35,10 +35,23 @@ for (const age of Object.keys(AGES) as Age[]) {
       VALUES ('0000000-00.0000.0.00.0000', 'outro', '${age}', ${createdAt});
   `)
 }
-// Tables outside the retention scope keep their old rows.
+// News: 7 days by publication date, or by collection date when undated (same rule as /noticias).
+const NEWS = [
+  ["velha", "now() - interval '3 years'", "now() - interval '3 years'", false],
+  ["expirou", "now() - interval '7 days' - interval '1 hour'", "now()", false],
+  ["sem-data-velha", "NULL", "now() - interval '8 days'", false],
+  ["quase", "now() - interval '7 days' + interval '1 hour'", "now() - interval '8 days'", true],
+  ["ontem", "now() - interval '1 day'", "now()", true],
+  ["sem-data-nova", "NULL", "now() - interval '1 day'", true],
+] as const
+for (const [tag, publishedAt, fetchedAt] of NEWS)
+  await pg.exec(`
+    INSERT INTO news (external_id, title, link, published_at, fetched_at)
+      VALUES ('${tag}', 'Notícia fictícia ${tag}', 'https://www.tjes.jus.br/${tag}/', ${publishedAt}, ${fetchedAt});
+  `)
+const NEWS_KEPT = NEWS.filter(([, , , kept]) => kept).map(([tag]) => tag)
+// Articles are outside the retention scope and keep their old rows.
 await pg.exec(`
-  INSERT INTO news (external_id, title, link, fetched_at)
-    VALUES ('sintetico-1', 'Notícia antiga', 'https://www.tjes.jus.br/x/', now() - interval '3 years');
   INSERT INTO articles (title, slug, content, created_at)
     VALUES ('Artigo antigo', 'artigo-antigo', 'Conteúdo fictício.', now() - interval '3 years');
 `)
@@ -56,7 +69,13 @@ const first = await GET(request())
 assert.equal(first.status, 200)
 assert.deepEqual(await first.json(), {
   retentionMonths: 12,
-  deleted: { contactMessages: EXPIRED.length, appointments: EXPIRED.length, demands: EXPIRED.length },
+  newsRetentionDays: 7,
+  deleted: {
+    contactMessages: EXPIRED.length,
+    appointments: EXPIRED.length,
+    demands: EXPIRED.length,
+    news: NEWS.length - NEWS_KEPT.length,
+  },
 })
 
 const remaining = async (query: string) =>
@@ -65,12 +84,18 @@ const kept = [...KEPT].sort()
 assert.deepEqual(await remaining("SELECT split_part(email, '@', 1) AS tag FROM contact_messages"), kept)
 assert.deepEqual(await remaining("SELECT name AS tag FROM appointments"), kept)
 assert.deepEqual(await remaining("SELECT description AS tag FROM demands"), kept)
-assert.equal((await pg.query("SELECT 1 FROM news")).rows.length, 1)
+assert.deepEqual(await remaining("SELECT external_id AS tag FROM news"), [...NEWS_KEPT].sort())
 assert.equal((await pg.query("SELECT 1 FROM articles")).rows.length, 1)
 
 const second = await GET(request())
 assert.equal(second.status, 200)
-assert.deepEqual((await second.json()).deleted, { contactMessages: 0, appointments: 0, demands: 0 })
+assert.deepEqual((await second.json()).deleted, {
+  contactMessages: 0,
+  appointments: 0,
+  demands: 0,
+  news: 0,
+})
 
 await pg.close()
 console.log("verified: only rows older than 12 months were deleted, in all three tables")
+console.log("verified: only news older than 7 days were deleted")

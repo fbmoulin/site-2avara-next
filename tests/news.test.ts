@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test"
 
+const DAY = 24 * 60 * 60 * 1000
+// Two days ago, in whole seconds (pubDate has no milliseconds): inside the 7-day window.
+const RECENT = new Date(Math.floor((Date.now() - 2 * DAY) / 1000) * 1000)
+
 // Synthetic feed in the format published by the TJES WordPress site. No production data.
 const SAMPLE_RSS = `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/">
@@ -8,7 +12,7 @@ const SAMPLE_RSS = `<?xml version="1.0" encoding="UTF-8"?>
   <item>
     <title>Mutirão de conciliação &#8220;Justiça Cidadã&#8221; em Cariacica</title>
     <link>https://www.tjes.jus.br/mutirao-de-conciliacao/</link>
-    <pubDate>Thu, 13 Nov 2026 15:30:00 +0000</pubDate>
+    <pubDate>${RECENT.toUTCString()}</pubDate>
     <category><![CDATA[Institucional]]></category>
     <guid isPermaLink="false">https://www.tjes.jus.br/?p=101</guid>
     <description><![CDATA[<p>Evento fictício &amp; sintético para teste.</p>]]></description>
@@ -84,8 +88,14 @@ mock.module("../lib/db", () => ({
   },
 }))
 
-const { extractFromRss, isAllowedNewsLink, scrapeNews, NEWS_FEED_URL, NEWS_USER_AGENT } =
-  await import("../lib/news-scraper")
+const {
+  extractFromRss,
+  isAllowedNewsLink,
+  isExpiredNews,
+  scrapeNews,
+  NEWS_FEED_URL,
+  NEWS_USER_AGENT,
+} = await import("../lib/news-scraper")
 const { GET } = await import("../app/api/news/route")
 const { NextRequest } = await import("next/server")
 
@@ -146,7 +156,7 @@ describe("RSS parsing", () => {
       link: "https://www.tjes.jus.br/mutirao-de-conciliacao/",
       description: "Evento fictício & sintético para teste.",
       category: "Institucional",
-      publishedAt: new Date("2026-11-13T15:30:00Z"),
+      publishedAt: RECENT,
     })
     expect(items[1].link).toBe("https://www.tjes.jus.br/plantao/?p=105&utm=rss")
     expect(items[1].publishedAt).toBeNull()
@@ -182,9 +192,36 @@ describe("News collection", () => {
   test("only valid items are inserted; changed titles are updated", async () => {
     existing = [{ externalId: "https://www.tjes.jus.br/?p=105", title: "Título antigo" }]
     const result = await scrapeNews()
-    expect(result).toEqual({ fetched: 2, inserted: 1, updated: 1, skipped: 3, errors: [] })
+    expect(result).toEqual({
+      fetched: 2,
+      inserted: 1,
+      updated: 1,
+      skipped: 3,
+      expired: 0,
+      errors: [],
+    })
     expect(inserted.map((row) => row.link)).toEqual(["https://www.tjes.jus.br/mutirao-de-conciliacao/"])
     expect(updates).toBe(1)
+  })
+
+  test("items published more than 7 days ago are counted as expired and not stored", async () => {
+    const item = (id: number, publishedAt: Date) =>
+      `<item><title>Notícia ${id}</title><link>https://www.tjes.jus.br/n-${id}/</link>` +
+      `<guid>g-${id}</guid><pubDate>${publishedAt.toUTCString()}</pubDate></item>`
+    const items = [6, 8, 400].map((age, i) => item(i + 1, new Date(Date.now() - age * DAY)))
+    const feed = `<rss><channel>${items.join("")}</channel></rss>`
+    feedResponse = async () => new Response(feed, { status: 200 })
+    const result = await scrapeNews()
+    expect(result).toMatchObject({ fetched: 3, inserted: 1, updated: 0, expired: 2, errors: [] })
+    expect(inserted.map((row) => row.externalId)).toEqual(["g-1"])
+  })
+
+  test("only feed items published within NEWS_MAX_AGE_DAYS count as current", () => {
+    const now = new Date("2026-12-17T12:00:00Z")
+    const at = (iso: string) => ({ publishedAt: new Date(iso) })
+    expect(isExpiredNews(at("2026-12-10T12:00:01Z"), now)).toBe(false)
+    expect(isExpiredNews(at("2026-12-10T11:59:59Z"), now)).toBe(true)
+    expect(isExpiredNews({ publishedAt: null }, now)).toBe(false)
   })
 
   test("a blocked feed is reported with status and content type, without a second attempt", async () => {
@@ -250,6 +287,7 @@ describe("GET /api/news?cron=true", () => {
       inserted: 2,
       updated: 0,
       skipped: 3,
+      expired: 0,
       errors: [],
       revalidated: true,
     })

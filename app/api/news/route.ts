@@ -27,6 +27,7 @@ async function runCron(request: NextRequest) {
     inserted: result.inserted,
     updated: result.updated,
     skipped: result.skipped,
+    expired: result.expired,
     errors: result.errors,
     failure: result.failure ?? null,
     revalidated,
