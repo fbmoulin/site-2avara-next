@@ -79,10 +79,14 @@ test.describe("API Routes — Health Checks", () => {
       headers: { authorization: `Bearer ${process.env.CRON_SECRET}` },
     })
     expect(response.status()).toBe(200)
-    expect(await response.json()).toEqual({
+    const body = await response.json()
+    expect(body).toMatchObject({
       retentionMonths: 12,
+      newsRetentionDays: 7,
       deleted: { contactMessages: 0, appointments: 0, demands: 0 },
     })
+    // The fixture's only news item older than 7 days goes now (or already went, on a retry).
+    expect(body.deleted.news).toBeLessThanOrEqual(1)
   })
 })
 

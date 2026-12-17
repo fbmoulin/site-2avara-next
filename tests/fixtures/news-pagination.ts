@@ -15,19 +15,20 @@ mock.module("../../lib/db", () => ({ db }))
 
 const { getNewsPage, latestNews, NEWS_PAGE_SIZE } = await import("../../lib/news")
 
-const day = 24 * 60 * 60 * 1000
+const hour = 60 * 60 * 1000
+const day = 24 * hour
 const categories = ["Institucional", "Cível", "Criminal", "Eventos"]
-// 65 recent items (one per day, newest first), 3 older than 90 days, 1 inactive, and 1 without a
-// publication date collected 100 days ago and 1 collected 2 days ago.
+// 65 recent items (one every 2 hours, newest first, all within 7 days), 3 older than 7 days,
+// 1 inactive, and 1 without a publication date collected 10 days ago and 1 collected 2 days ago.
 const rows = [
   ...Array.from({ length: 65 }, (_, i) => ({
     externalId: `recente-${i}`,
     title: `Notícia recente ${i}`,
     link: `https://www.tjes.jus.br/recente-${i}/`,
     category: categories[i % categories.length],
-    publishedAt: new Date(Date.now() - i * day - 60_000),
+    publishedAt: new Date(Date.now() - i * 2 * hour - 60_000),
   })),
-  ...[91, 120, 400].map((age) => ({
+  ...[8, 30, 400].map((age) => ({
     externalId: `antiga-${age}`,
     title: `Notícia antiga ${age}`,
     link: `https://www.tjes.jus.br/antiga-${age}/`,
@@ -47,7 +48,7 @@ const rows = [
     title: "Sem data antiga",
     link: "https://www.tjes.jus.br/sem-data-antiga/",
     publishedAt: null,
-    fetchedAt: new Date(Date.now() - 100 * day),
+    fetchedAt: new Date(Date.now() - 10 * day),
   },
   {
     externalId: "sem-data-nova",
@@ -64,7 +65,7 @@ assert.equal(first.totalItems, 66)
 assert.equal(first.totalPages, 3)
 assert.equal(first.items.length, NEWS_PAGE_SIZE)
 assert.equal(first.items[0].title, "Notícia recente 0")
-console.log("verified: 30 per page, newest first, only the last 90 days")
+console.log("verified: 30 per page, newest first, only the last 7 days")
 
 const third = await getNewsPage(3)
 assert.equal(third.items.length, 6)
@@ -74,7 +75,7 @@ assert.ok(!titles.some((title) => title.startsWith("Notícia antiga")))
 assert.ok(!titles.includes("Notícia inativa"))
 assert.ok(!titles.includes("Sem data antiga"))
 assert.ok(titles.includes("Sem data nova"))
-console.log("verified: older than 90 days, inactive and stale undated items left out")
+console.log("verified: older than 7 days, inactive and stale undated items left out")
 
 const shown = new Set([...first.items, ...third.items].map((item) => item.category))
 for (const category of categories) assert.ok(shown.has(category), category)

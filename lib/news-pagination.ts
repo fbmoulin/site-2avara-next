@@ -1,6 +1,9 @@
 // Listing rules and page helpers of /noticias (SPEC-PORTAL-001 R3.5), free of database imports.
 export const NEWS_PAGE_SIZE = 30
-export const NEWS_MAX_AGE_DAYS = 90
+// News are kept and shown for 7 days only (decided by the judge on 17/12/2026). The same number
+// drives the public listing, the collection (older feed items are not stored) and the daily
+// retention routine (older rows are deleted).
+export const NEWS_MAX_AGE_DAYS = 7
 export const NEWS_PAGE_PARAM = "pagina"
 
 /** "?pagina=N": a positive integer written in plain digits; anything else is the first page. */

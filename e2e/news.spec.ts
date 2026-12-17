@@ -1,8 +1,8 @@
 import AxeBuilder from "@axe-core/playwright"
 import { expect, test } from "@playwright/test"
 
-// SPEC-PORTAL-001 R3.5. Fixture (scripts/verify-local.ts): 35 news from the last 35 days in four
-// categories, including "Criminal" (Q-5: no category filter), and one 100 days old.
+// SPEC-PORTAL-001 R3.5. Fixture (scripts/verify-local.ts): 35 news from the last 7 days in four
+// categories, including "Criminal" (Q-5: no category filter), and one 8 days old.
 
 test("first page: 30 news, newest first, pagination by links", async ({ page }) => {
   const response = await page.goto("/noticias")
@@ -33,7 +33,7 @@ test("first page: 30 news, newest first, pagination by links", async ({ page }) 
   )
 })
 
-test("news older than 90 days are not listed, here or on the home", async ({ page }) => {
+test("news older than 7 days are not listed, here or on the home", async ({ page }) => {
   for (const path of ["/noticias", "/noticias?pagina=2", "/"]) {
     await page.goto(path)
     await expect(page.getByText("Notícia fictícia antiga")).toHaveCount(0)

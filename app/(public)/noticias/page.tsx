@@ -13,7 +13,7 @@ import {
 } from "@/lib/news-pagination"
 import { pageMetadata } from "@/lib/seo"
 
-// R3.5: 30 news per page (?pagina=N), only the last 90 days, every category (Q-5). The page reads
+// R3.5: 30 news per page (?pagina=N), only the last 7 days, every category (Q-5). The page reads
 // searchParams, so it renders on each request; the query is small (one page and a count).
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> }
 

@@ -37,8 +37,8 @@ test("listing against a disposable PGlite database", async () => {
   ])
   expect({ stdout, stderr, code }).toMatchObject({ code: 0 })
   for (const line of [
-    "30 per page, newest first, only the last 90 days",
-    "older than 90 days, inactive and stale undated items left out",
+    "30 per page, newest first, only the last 7 days",
+    "older than 7 days, inactive and stale undated items left out",
     "every category is listed (Q-5)",
     "a page past the end has no items",
     "home preview uses the same rule",
