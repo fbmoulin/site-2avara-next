@@ -48,7 +48,7 @@ test("/admin without a session goes to /login and the login page works under the
   await page.getByLabel("Email").fill("pessoa@example.com")
   await expect(page.getByLabel("Email")).toHaveValue("pessoa@example.com")
   await expect(page.locator("script[src*='vlibras']")).toHaveCount(0)
-  await expect(page.locator("[vw]")).toHaveCount(0)
+  await expect(page.locator("#vlibras-app-root")).toHaveCount(0)
   expect(violations).toEqual([])
 })
 

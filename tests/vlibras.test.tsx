@@ -7,10 +7,15 @@ import {
   VLIBRAS_STORAGE_KEY,
   closeVLibras,
   closedVLibrasState,
+  isVLibrasPanelExpanded,
   isVLibrasPanelOpen,
+  showSiteCloseButton,
 } from "../lib/vlibras"
 
-function fakeRoot(panel: { inert: boolean } | null, attrs: Record<string, string> = {}) {
+function fakeRoot(
+  panel: { inert: boolean; className?: string } | null,
+  attrs: Record<string, string> = {},
+) {
   return {
     attrs,
     hasAttribute: (name: string) => name in attrs,
@@ -20,7 +25,10 @@ function fakeRoot(panel: { inert: boolean } | null, attrs: Record<string, string
     shadowRoot: {
       getElementById: (id: string) =>
         id === "vlibras-app" && panel
-          ? { hasAttribute: (name: string) => name === "inert" && panel.inert }
+          ? {
+              hasAttribute: (name: string) => name === "inert" && panel.inert,
+              getAttribute: (name: string) => (name === "class" ? (panel.className ?? null) : null),
+            }
           : null,
     },
   }
@@ -46,6 +54,18 @@ describe("VLibras panel", () => {
     expect(isVLibrasPanelOpen(fakeRoot({ inert: false }, { [VLIBRAS_HIDDEN_ATTR]: "" }))).toBe(
       false,
     )
+  })
+
+  test("the portal button hides while the panel is expanded, where VLibras shows its own close", () => {
+    const compact = fakeRoot({ inert: false, className: "fixed z-2147483647 top-1/2 right-2" })
+    const expanded = fakeRoot({ inert: false, className: "fixed w-dvw max-w-dvw mobile:inset-0" })
+    expect(isVLibrasPanelExpanded(compact)).toBe(false)
+    expect(isVLibrasPanelExpanded(expanded)).toBe(true)
+    // "max-w-dvw" alone is not the expanded class.
+    expect(isVLibrasPanelExpanded(fakeRoot({ inert: false, className: "max-w-dvw" }))).toBe(false)
+    expect(showSiteCloseButton(compact)).toBe(true)
+    expect(showSiteCloseButton(expanded)).toBe(false)
+    expect(showSiteCloseButton(fakeRoot({ inert: true, className: "top-1/2" }))).toBe(false)
   })
 
   test("closing tells VLibras, hides a panel that is still loading and saves isOpen false", () => {

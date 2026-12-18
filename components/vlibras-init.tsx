@@ -7,7 +7,7 @@ import {
   VLIBRAS_HIDDEN_ATTR,
   VLIBRAS_ROOT_ID,
   closeVLibras,
-  isVLibrasPanelOpen,
+  showSiteCloseButton,
 } from "@/lib/vlibras"
 
 type VLibrasGlobal = { VLibras?: { Widget?: new (rootPath: string) => unknown } }
@@ -37,7 +37,7 @@ export function VLibrasInit() {
     const observers: MutationObserver[] = []
     let watchedRoot: HTMLElement | null = null
 
-    const sync = () => setOpen(isVLibrasPanelOpen(vlibrasRoot()))
+    const sync = () => setOpen(showSiteCloseButton(vlibrasRoot()))
 
     const watch = (root: HTMLElement) => {
       if (watchedRoot === root) return
@@ -58,7 +58,8 @@ export function VLibrasInit() {
           subtree: true,
           childList: true,
           attributes: true,
-          attributeFilter: ["inert"],
+          // inert: opened or closed; class: expanded to full screen or back.
+          attributeFilter: ["inert", "class"],
         })
         observers.push(panelObserver)
       }
@@ -105,7 +106,7 @@ export function VLibrasInit() {
     <button
       type="button"
       onClick={close}
-      className="fixed bottom-6 left-6 z-[2147483647] flex min-h-12 items-center gap-2 rounded-full bg-slate-900 px-5 text-base font-semibold text-white shadow-lg outline-offset-2 hover:bg-slate-800 focus-visible:outline-3 focus-visible:outline-amber-500"
+      className="fixed bottom-6 left-6 z-[2147483647] flex min-h-12 items-center gap-2 rounded-full border border-white/40 bg-slate-900 px-5 text-base font-semibold text-white shadow-lg outline-offset-2 hover:bg-slate-800 focus-visible:outline-3 focus-visible:outline-amber-500"
     >
       <X aria-hidden="true" className="size-5" />
       Fechar Libras
