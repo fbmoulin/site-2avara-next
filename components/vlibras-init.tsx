@@ -1,13 +1,15 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { X } from "lucide-react"
 import {
   VLIBRAS_APP_URL,
   VLIBRAS_HIDDEN_ATTR,
   VLIBRAS_ROOT_ID,
+  closeButtonPosition,
   closeVLibras,
   showSiteCloseButton,
+  startVLibrasClosed,
 } from "@/lib/vlibras"
 
 type VLibrasGlobal = { VLibras?: { Widget?: new (rootPath: string) => unknown } }
@@ -16,6 +18,10 @@ const PLUGIN_SCRIPT_ID = "vlibras-plugin-script"
 
 function vlibrasRoot() {
   return document.getElementById(VLIBRAS_ROOT_ID)
+}
+
+function vlibrasPanel() {
+  return vlibrasRoot()?.shadowRoot?.getElementById("vlibras-app") ?? null
 }
 
 function safeLocalStorage() {
@@ -27,11 +33,13 @@ function safeLocalStorage() {
 }
 
 /**
- * Loads the official VLibras widget and adds the portal's close button, shown while the panel is
- * open. The panel size comes from app/globals.css (#vlibras-app-root).
+ * Loads the official VLibras widget closed (only its access button shows) and adds the portal's
+ * close button, placed against the panel while it is open. The panel size comes from
+ * app/globals.css (#vlibras-app-root).
  */
 export function VLibrasInit() {
   const [open, setOpen] = useState(false)
+  const buttonRef = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
     const observers: MutationObserver[] = []
@@ -66,7 +74,7 @@ export function VLibrasInit() {
       sync()
     }
 
-    // VLibras appends its root to <body> after the plugin loads.
+    // VLibras appends its root to <body> once the visitor opens it.
     const bodyObserver = new MutationObserver(() => {
       const root = vlibrasRoot()
       if (root?.shadowRoot) watch(root)
@@ -76,6 +84,8 @@ export function VLibrasInit() {
 
     // One plugin script per page, also when React runs this effect twice (Strict Mode, remounts).
     if (!document.getElementById(PLUGIN_SCRIPT_ID)) {
+      // Every page load starts closed: the plugin reads this before it decides to open the panel.
+      startVLibrasClosed(safeLocalStorage())
       const script = document.createElement("script")
       script.id = PLUGIN_SCRIPT_ID
       script.src = `${VLIBRAS_APP_URL}/vlibras-plugin.js`
@@ -100,15 +110,53 @@ export function VLibrasInit() {
     access?.getElementById("vlibras-button")?.focus()
   }, [])
 
+  // VLibras cancels clicks on page buttons (to sign their labels) from a capture listener on
+  // <body>. Taking the click on `document` runs first, so the close button always closes.
+  useEffect(() => {
+    const onClick = (event: MouseEvent) => {
+      const button = buttonRef.current
+      if (!button || !(event.target instanceof Node) || !button.contains(event.target)) return
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      close()
+    }
+    document.addEventListener("click", onClick, true)
+    return () => document.removeEventListener("click", onClick, true)
+  }, [close])
+
+  // Keep the button against the panel while it slides in, is dragged, or the screen turns.
+  useEffect(() => {
+    if (!open) return
+    let frame = 0
+    const place = () => {
+      const button = buttonRef.current
+      const panel = vlibrasPanel()
+      if (button && panel) {
+        const { top, left } = closeButtonPosition(
+          panel.getBoundingClientRect(),
+          button.getBoundingClientRect(),
+          { width: window.innerWidth, height: window.innerHeight },
+        )
+        button.style.top = `${top}px`
+        button.style.left = `${left}px`
+        button.style.visibility = "visible"
+      }
+      frame = requestAnimationFrame(place)
+    }
+    place()
+    return () => cancelAnimationFrame(frame)
+  }, [open])
+
   if (!open) return null
 
   return (
     <button
+      ref={buttonRef}
       type="button"
-      onClick={close}
-      className="fixed bottom-6 left-6 z-[2147483647] flex min-h-12 items-center gap-2 rounded-full border border-white/40 bg-slate-900 px-5 text-base font-semibold text-white shadow-lg outline-offset-2 hover:bg-slate-800 focus-visible:outline-3 focus-visible:outline-amber-500"
+      style={{ visibility: "hidden", top: 0, left: 0 }}
+      className="vlibras-ignore vlibras-links fixed z-[2147483647] flex min-h-11 items-center gap-1.5 rounded-full border border-white/40 bg-slate-900 px-4 text-sm font-semibold text-white shadow-lg outline-offset-2 hover:bg-slate-800 focus-visible:outline-3 focus-visible:outline-amber-500"
     >
-      <X aria-hidden="true" className="size-5" />
+      <X aria-hidden="true" className="pointer-events-none size-4" />
       Fechar Libras
     </button>
   )

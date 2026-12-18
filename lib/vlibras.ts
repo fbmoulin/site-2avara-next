@@ -6,6 +6,12 @@
 // reopening the panel on the next page load when it was left open. While the avatar is loading the
 // panel shows no close button, so a visitor whose avatar never finishes loading cannot close it,
 // not even by reloading. components/vlibras-init.tsx adds the portal's own close button on top.
+//
+// Once the avatar has loaded and the panel is open, VLibras listens for clicks on <body> in the
+// capture phase and turns a click on any page button into a Libras translation of its label,
+// cancelling the click. The portal's close button therefore takes its clicks on `document`, before
+// VLibras sees them. The portal also starts every page load with the panel closed, so the visitor
+// sees only the VLibras access button until they choose to open the translator.
 
 export const VLIBRAS_APP_URL = "https://vlibras.gov.br/app"
 export const VLIBRAS_ROOT_ID = "vlibras-app-root"
@@ -74,4 +80,37 @@ export function closeVLibras(
   try {
     storage?.setItem(VLIBRAS_STORAGE_KEY, closedVLibrasState(storage.getItem(VLIBRAS_STORAGE_KEY)))
   } catch {}
+}
+
+/** Saves the panel as closed if VLibras would reopen it on this page load; returns whether it did. */
+export function startVLibrasClosed(storage?: KeyValueStorage | null): boolean {
+  try {
+    const saved = storage?.getItem(VLIBRAS_STORAGE_KEY) ?? null
+    // The plugin reopens the panel when the saved text includes "isOpen":true.
+    if (!saved?.includes('"isOpen":true')) return false
+    storage?.setItem(VLIBRAS_STORAGE_KEY, closedVLibrasState(saved))
+    return true
+  } catch {
+    return false
+  }
+}
+
+type Box = { top: number; left: number; right: number; bottom: number }
+type Size = { width: number; height: number }
+
+/** Gap in CSS pixels between the panel and the close button, and between the button and the screen edge. */
+export const CLOSE_BUTTON_GAP = 8
+
+/**
+ * Where the portal's close button goes: just above the panel, lined up with its right edge, or just
+ * below it when there is no room above; always kept inside the viewport.
+ */
+export function closeButtonPosition(panel: Box, button: Size, viewport: Size) {
+  const gap = CLOSE_BUTTON_GAP
+  const maxLeft = Math.max(gap, viewport.width - button.width - gap)
+  const maxTop = Math.max(gap, viewport.height - button.height - gap)
+  const left = Math.min(Math.max(panel.right - button.width, gap), maxLeft)
+  const above = panel.top - button.height - gap
+  const top = above >= gap ? above : Math.min(panel.bottom + gap, maxTop)
+  return { top: Math.round(top), left: Math.round(left) }
 }
