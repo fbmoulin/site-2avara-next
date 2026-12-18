@@ -12,6 +12,8 @@ import {
 
 type VLibrasGlobal = { VLibras?: { Widget?: new (rootPath: string) => unknown } }
 
+const PLUGIN_SCRIPT_ID = "vlibras-plugin-script"
+
 function vlibrasRoot() {
   return document.getElementById(VLIBRAS_ROOT_ID)
 }
@@ -71,14 +73,20 @@ export function VLibrasInit() {
     bodyObserver.observe(document.body, { childList: true })
     observers.push(bodyObserver)
 
-    const script = document.createElement("script")
-    script.src = `${VLIBRAS_APP_URL}/vlibras-plugin.js`
-    script.async = true
-    script.onload = () => {
-      const { VLibras } = window as unknown as VLibrasGlobal
-      if (VLibras?.Widget) new VLibras.Widget(VLIBRAS_APP_URL)
+    // One plugin script per page, also when React runs this effect twice (Strict Mode, remounts).
+    if (!document.getElementById(PLUGIN_SCRIPT_ID)) {
+      const script = document.createElement("script")
+      script.id = PLUGIN_SCRIPT_ID
+      script.src = `${VLIBRAS_APP_URL}/vlibras-plugin.js`
+      script.async = true
+      script.onload = () => {
+        const { VLibras } = window as unknown as VLibrasGlobal
+        if (VLibras?.Widget) new VLibras.Widget(VLIBRAS_APP_URL)
+      }
+      document.body.appendChild(script)
     }
-    document.body.appendChild(script)
+    const existingRoot = vlibrasRoot()
+    if (existingRoot?.shadowRoot) watch(existingRoot)
 
     return () => observers.forEach((observer) => observer.disconnect())
   }, [])
