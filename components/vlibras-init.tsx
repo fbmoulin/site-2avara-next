@@ -1,21 +1,115 @@
 "use client"
 
-import { useEffect } from "react"
+import { useCallback, useEffect, useState } from "react"
+import { X } from "lucide-react"
+import {
+  VLIBRAS_APP_URL,
+  VLIBRAS_HIDDEN_ATTR,
+  VLIBRAS_ROOT_ID,
+  closeVLibras,
+  showSiteCloseButton,
+} from "@/lib/vlibras"
 
+type VLibrasGlobal = { VLibras?: { Widget?: new (rootPath: string) => unknown } }
+
+const PLUGIN_SCRIPT_ID = "vlibras-plugin-script"
+
+function vlibrasRoot() {
+  return document.getElementById(VLIBRAS_ROOT_ID)
+}
+
+function safeLocalStorage() {
+  try {
+    return window.localStorage
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Loads the official VLibras widget and adds the portal's close button, shown while the panel is
+ * open. The panel size comes from app/globals.css (#vlibras-app-root).
+ */
 export function VLibrasInit() {
+  const [open, setOpen] = useState(false)
+
   useEffect(() => {
-    const script = document.createElement("script")
-    script.src = "https://vlibras.gov.br/app/vlibras-plugin.js"
-    script.async = true
-    script.onload = () => {
-      // @ts-expect-error — VLibras adds Widget to window
-      if (window.VLibras?.Widget) {
-        // @ts-expect-error — VLibras Widget constructor
-        new window.VLibras.Widget("https://vlibras.gov.br/app")
+    const observers: MutationObserver[] = []
+    let watchedRoot: HTMLElement | null = null
+
+    const sync = () => setOpen(showSiteCloseButton(vlibrasRoot()))
+
+    const watch = (root: HTMLElement) => {
+      if (watchedRoot === root) return
+      watchedRoot = root
+      // The access button sets data-active="true": reopening clears the portal's hidden state.
+      const rootObserver = new MutationObserver(() => {
+        if (root.getAttribute("data-active") === "true") root.removeAttribute(VLIBRAS_HIDDEN_ATTR)
+        sync()
+      })
+      rootObserver.observe(root, {
+        attributes: true,
+        attributeFilter: ["data-active", VLIBRAS_HIDDEN_ATTR],
+      })
+      observers.push(rootObserver)
+      if (root.shadowRoot) {
+        const panelObserver = new MutationObserver(sync)
+        panelObserver.observe(root.shadowRoot, {
+          subtree: true,
+          childList: true,
+          attributes: true,
+          // inert: opened or closed; class: expanded to full screen or back.
+          attributeFilter: ["inert", "class"],
+        })
+        observers.push(panelObserver)
       }
+      sync()
     }
-    document.body.appendChild(script)
+
+    // VLibras appends its root to <body> after the plugin loads.
+    const bodyObserver = new MutationObserver(() => {
+      const root = vlibrasRoot()
+      if (root?.shadowRoot) watch(root)
+    })
+    bodyObserver.observe(document.body, { childList: true })
+    observers.push(bodyObserver)
+
+    // One plugin script per page, also when React runs this effect twice (Strict Mode, remounts).
+    if (!document.getElementById(PLUGIN_SCRIPT_ID)) {
+      const script = document.createElement("script")
+      script.id = PLUGIN_SCRIPT_ID
+      script.src = `${VLIBRAS_APP_URL}/vlibras-plugin.js`
+      script.async = true
+      script.onload = () => {
+        const { VLibras } = window as unknown as VLibrasGlobal
+        if (VLibras?.Widget) new VLibras.Widget(VLIBRAS_APP_URL)
+      }
+      document.body.appendChild(script)
+    }
+    const existingRoot = vlibrasRoot()
+    if (existingRoot?.shadowRoot) watch(existingRoot)
+
+    return () => observers.forEach((observer) => observer.disconnect())
   }, [])
 
-  return null
+  const close = useCallback(() => {
+    closeVLibras(vlibrasRoot(), safeLocalStorage())
+    setOpen(false)
+    // Give keyboard users their place back: the VLibras access button that reopens the panel.
+    const access = document.getElementById("vlibras-access-wrapper")?.shadowRoot
+    access?.getElementById("vlibras-button")?.focus()
+  }, [])
+
+  if (!open) return null
+
+  return (
+    <button
+      type="button"
+      onClick={close}
+      className="fixed bottom-6 left-6 z-[2147483647] flex min-h-12 items-center gap-2 rounded-full border border-white/40 bg-slate-900 px-5 text-base font-semibold text-white shadow-lg outline-offset-2 hover:bg-slate-800 focus-visible:outline-3 focus-visible:outline-amber-500"
+    >
+      <X aria-hidden="true" className="size-5" />
+      Fechar Libras
+    </button>
+  )
 }

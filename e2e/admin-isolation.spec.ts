@@ -48,18 +48,21 @@ test("/admin without a session goes to /login and the login page works under the
   await page.getByLabel("Email").fill("pessoa@example.com")
   await expect(page.getByLabel("Email")).toHaveValue("pessoa@example.com")
   await expect(page.locator("script[src*='vlibras']")).toHaveCount(0)
-  await expect(page.locator("[vw]")).toHaveCount(0)
+  await expect(page.locator("#vlibras-app-root")).toHaveCount(0)
   expect(violations).toEqual([])
 })
 
-test("public pages keep the VLibras CSP and widget", async ({ request }) => {
+test("public pages keep the VLibras CSP and widget", async ({ page }) => {
   for (const path of ["/", "/pauta", "/noticias", "/artigos"]) {
-    const response = await request.get(path)
-    expect(response.status()).toBe(200)
-    const csp = response.headers()["content-security-policy"]
+    const response = await page.goto(path)
+    expect(response?.status()).toBe(200)
+    const csp = response?.headers()["content-security-policy"]
     expect(csp).toContain("https://vlibras.gov.br")
     expect(csp).toContain("https://cdn.jsdelivr.net/gh/spbgovbr-vlibras/")
-    expect(await response.text()).toContain("vw-access-button")
+    // VLibras 7 builds its own markup, so the page only adds the official plugin script.
+    await expect(
+      page.locator("script[src='https://vlibras.gov.br/app/vlibras-plugin.js']"),
+    ).toHaveCount(1)
   }
 })
 

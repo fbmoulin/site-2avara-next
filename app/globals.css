@@ -211,3 +211,24 @@
     transition: none !important;
   }
 }
+
+/* VLibras 7 draws its panel in a shadow root sized by these variables, which it sets on :host
+   (260px wide and a 328px avatar, 300px/380px from 640px). Page styles win over :host, so these
+   make the panel smaller. The expanded mode sets its own sizes inside the panel and keeps working. */
+#vlibras-app-root {
+  --widget-width: 216px;
+  --player-height: 272px;
+  /* One step below the portal's close button (components/vlibras-init.tsx), which must stay on top. */
+  position: relative;
+  z-index: 2147483646 !important;
+}
+@media (min-width: 640px) {
+  #vlibras-app-root {
+    --widget-width: 248px;
+    --player-height: 312px;
+  }
+}
+/* Set when the portal's close button closed the panel; the access button clears it. */
+#vlibras-app-root[data-site-hidden] {
+  display: none !important;
+}
