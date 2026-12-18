@@ -22,22 +22,8 @@ export default function PublicLayout({ children }: { children: React.ReactNode }
       <WebAnalytics />
       <Chatbot />
 
-      {/* VLibras - acessibilidade em Libras */}
-      <div
-        // @ts-expect-error — VLibras uses non-standard vw attribute
-        vw="true"
-        className="enabled"
-      >
-        <div vw-access-button="true" className="active" />
-        <div vw-plugin-wrapper="true">
-          <div className="vw-plugin-top-wrapper" />
-        </div>
-      </div>
+      {/* VLibras: the official plugin builds its own markup; this adds the size and the close button. */}
       <VLibrasInit />
-      <style>{`
-        [vw] .active { position: fixed !important; bottom: 20px !important; right: 20px !important; z-index: 9999 !important; }
-        [vw-plugin-wrapper] { position: fixed !important; z-index: 9998 !important; }
-      `}</style>
     </div>
   )
 }
