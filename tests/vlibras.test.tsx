@@ -3,13 +3,16 @@ import { readFileSync } from "node:fs"
 import { renderToStaticMarkup } from "react-dom/server"
 import { VLibrasInit } from "../components/vlibras-init"
 import {
+  CLOSE_BUTTON_GAP,
   VLIBRAS_HIDDEN_ATTR,
   VLIBRAS_STORAGE_KEY,
+  closeButtonPosition,
   closeVLibras,
   closedVLibrasState,
   isVLibrasPanelExpanded,
   isVLibrasPanelOpen,
   showSiteCloseButton,
+  startVLibrasClosed,
 } from "../lib/vlibras"
 
 function fakeRoot(
@@ -115,5 +118,64 @@ describe("VLibras panel", () => {
     expect(css).toContain("--player-height: 272px")
     expect(css).toContain("z-index: 2147483646 !important")
     expect(css).toContain(`#vlibras-app-root[${VLIBRAS_HIDDEN_ATTR}]`)
+  })
+})
+
+describe("VLibras start and close button placement", () => {
+  test("a panel left open is saved as closed before the plugin loads", () => {
+    const storage = fakeStorage({
+      [VLIBRAS_STORAGE_KEY]: JSON.stringify({ state: { isOpen: true, opacity: 0.5 }, version: 1 }),
+    })
+    expect(startVLibrasClosed(storage)).toBe(true)
+    expect(JSON.parse(storage.data[VLIBRAS_STORAGE_KEY])).toEqual({
+      state: { isOpen: false, opacity: 0.5 },
+      version: 1,
+    })
+  })
+
+  test("nothing is written when the panel was already closed or never opened", () => {
+    const closed = fakeStorage({
+      [VLIBRAS_STORAGE_KEY]: JSON.stringify({ state: { isOpen: false }, version: 1 }),
+    })
+    const before = closed.data[VLIBRAS_STORAGE_KEY]
+    expect(startVLibrasClosed(closed)).toBe(false)
+    expect(closed.data[VLIBRAS_STORAGE_KEY]).toBe(before)
+    const empty = fakeStorage()
+    expect(startVLibrasClosed(empty)).toBe(false)
+    expect(VLIBRAS_STORAGE_KEY in empty.data).toBe(false)
+    expect(startVLibrasClosed(null)).toBe(false)
+    const blocked = {
+      getItem: () => {
+        throw new Error("blocked")
+      },
+      setItem: () => {},
+    }
+    expect(startVLibrasClosed(blocked)).toBe(false)
+  })
+
+  const viewport = { width: 390, height: 844 }
+  const button = { width: 130, height: 44 }
+
+  test("the close button goes just above the panel, on its right edge", () => {
+    const panel = { top: 240, bottom: 560, left: 166, right: 382 }
+    expect(closeButtonPosition(panel, button, viewport)).toEqual({
+      top: 240 - 44 - CLOSE_BUTTON_GAP,
+      left: 382 - 130,
+    })
+  })
+
+  test("with no room above, the button goes just below the panel", () => {
+    const panel = { top: 20, bottom: 400, left: 166, right: 382 }
+    expect(closeButtonPosition(panel, button, viewport)).toEqual({
+      top: 400 + CLOSE_BUTTON_GAP,
+      left: 252,
+    })
+  })
+
+  test("the button stays inside the screen", () => {
+    const panel = { top: 4, bottom: 840, left: -300, right: 60 }
+    const { top, left } = closeButtonPosition(panel, button, viewport)
+    expect(left).toBe(CLOSE_BUTTON_GAP)
+    expect(top).toBe(viewport.height - button.height - CLOSE_BUTTON_GAP)
   })
 })
